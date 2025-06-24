@@ -7,9 +7,12 @@ import {
   UIMessage,
   convertToModelMessages,
   streamText,
+  tool,
 } from "ai";
 // import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
+import { z } from "zod";
+import { internal } from "./_generated/api";
 
 const http = httpRouter();
 
@@ -30,8 +33,44 @@ http.route({
     // console.log("lastMessages:", JSON.stringify(lastMessages, null, 2));
     const result = streamText({
       model: openai("gpt-4o"),
-      system: "You are a helpful assistant that answers the user's questions.",
+      system: `
+      You are a helpful assistant that can search through the user's notes.
+      Use the information from the notes to answer questions and provide insights.
+      If the requested information is not available, respond with "Sorry, I can't find that information in your notes".
+      You can use markdown formatting like links, bullet points, numbered lists, and bold text.
+      Provide links to relevant notes using this relative URL structure (omit the base URL): '/notes?noteId=<note-id>'.
+      Keep your responses concise and to the point.
+      `,
       messages: convertToModelMessages(lastMessages),
+      tools: {
+        findRelevantNotes: tool({
+          description:
+            "Retrieve relevant notes from the database based on the user's query",
+          parameters: z.object({
+            query: z.string().describe("The user's query"),
+          }),
+          execute: async ({ query }) => {
+            console.log("findRelevantNotes query:", query);
+
+            const relevantNotes = await ctx.runAction(
+              internal.notesAction.findRelevantNotes,
+              {
+                query,
+                userId,
+              }
+            );
+
+            // console.log("relevantNotes : ", relevantNotes);
+
+            return relevantNotes.map((note) => ({
+              id: note._id,
+              title: note.title,
+              body: note.body,
+              creationTime: note._creationTime,
+            }));
+          },
+        }),
+      },
       onError(error) {
         console.log("streamText error: ", error);
       },
