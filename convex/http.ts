@@ -24,12 +24,6 @@ http.route({
   method: "POST",
 
   handler: httpAction(async (ctx, req) => {
-    console.log("========== /api/chat HIT ==========");
-
-    // --------------------------------------------------
-    // 1. Authenticate user
-    // --------------------------------------------------
-
     const userId = await getAuthUserId(ctx);
 
     console.log("Authenticated user:", userId);
@@ -40,9 +34,6 @@ http.route({
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // --------------------------------------------------
-    // 2. Read request body
-    // --------------------------------------------------
 
     const body = await req.json();
 
@@ -56,19 +47,10 @@ http.route({
 
     const lastMessages = messages.slice(-10);
 
-    console.log("Messages being sent to model:", lastMessages.length);
 
-    // --------------------------------------------------
-    // 3. Convert UI messages -> Model messages
-    // --------------------------------------------------
 
     const modelMessages = await convertToModelMessages(lastMessages);
 
-    console.log("Model messages created:", modelMessages.length);
-
-    // --------------------------------------------------
-    // 4. Stream Gemini
-    // --------------------------------------------------
 
     const result = streamText({
       model: google("gemini-2.5-flash"),
@@ -102,11 +84,6 @@ Keep your responses concise and to the point.
 `,
 
       messages: modelMessages,
-
-      // ------------------------------------------------
-      // Tool
-      // ------------------------------------------------
-
       tools: {
         findRelevantNotes: tool({
           description:
@@ -117,12 +94,6 @@ Keep your responses concise and to the point.
           }),
 
           execute: async ({ query }) => {
-            console.log("========== TOOL EXECUTION ==========");
-
-            console.log("findRelevantNotes query:", query);
-
-            console.log("findRelevantNotes userId:", userId);
-
             try {
               const relevantNotes = await ctx.runAction(
                 internal.notesAction.findRelevantNotes,
@@ -131,10 +102,6 @@ Keep your responses concise and to the point.
                   userId,
                 },
               );
-
-              console.log("Relevant notes found:", relevantNotes.length);
-
-              console.log("Relevant notes:", relevantNotes);
 
               return relevantNotes.map((note) => ({
                 id: note._id,
@@ -151,41 +118,8 @@ Keep your responses concise and to the point.
         }),
       },
 
-      // ------------------------------------------------
-      // IMPORTANT:
-      // Allow Gemini to continue after tool execution.
-      // ------------------------------------------------
-
       stopWhen: stepCountIs(5),
-
-      // ------------------------------------------------
-      // Error handling
-      // ------------------------------------------------
-
-      onError({ error }) {
-        console.error("========== STREAM ERROR ==========");
-
-        console.error(error);
-      },
-
-      // ------------------------------------------------
-      // Debug each completed step
-      // ------------------------------------------------
-
-      onStepFinish(step) {
-        console.log("========== STEP FINISHED ==========");
-
-        console.log("Tool calls:", step.toolCalls);
-
-        console.log("Tool results:", step.toolResults);
-
-        console.log("Text:", step.text);
-      },
     });
-
-    // --------------------------------------------------
-    // 5. Return UI message stream
-    // --------------------------------------------------
 
     return result.toUIMessageStreamResponse({
       headers: new Headers({
@@ -195,10 +129,6 @@ Keep your responses concise and to the point.
     });
   }),
 });
-
-// ======================================================
-// CORS
-// ======================================================
 
 http.route({
   path: "/api/chat",
