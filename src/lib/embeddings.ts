@@ -1,7 +1,4 @@
-import { openai } from "@ai-sdk/openai";
-import { embed, embedMany } from "ai";
-
-const embeddingModel = openai.embedding("text-embedding-3-small");
+import { GoogleGenAI } from "@google/genai";
 
 function generateChunks(input: string) {
   return input
@@ -11,26 +8,41 @@ function generateChunks(input: string) {
 }
 
 export async function generateEmbeddings(
-  value: string
+  value: string,
 ): Promise<Array<{ content: string; embedding: number[] }>> {
   const chunks = generateChunks(value);
-
-  const { embeddings } = await embedMany({
-    model: embeddingModel,
-    values: chunks,
+  const ai = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
   });
+
+  const { embeddings } = await ai.models.embedContent({
+    model: "gemini-embedding-001",
+    contents: chunks,
+  });
+
+  if (!embeddings) {
+    throw new Error("Failed to generate embeddings");
+  }
 
   return embeddings.map((embedding, index) => ({
     content: chunks[index],
-    embedding,
+    embedding: embedding.values as number[],
   }));
 }
 
 export async function generateEmbedding(value: string): Promise<number[]> {
-  const { embedding } = await embed({
-    model: embeddingModel,
-    value,
+  const ai = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
   });
 
-  return embedding;
+  const { embeddings } = await ai.models.embedContent({
+    model: "gemini-embedding-001",
+    contents: [value],
+  });
+
+  if (!embeddings) {
+    throw new Error("Failed to generate embedding");
+  }
+
+  return embeddings[0].values as number[];
 }

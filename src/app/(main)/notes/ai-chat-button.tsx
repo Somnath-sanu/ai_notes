@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,7 @@ import Markdown from "@/components/markdown";
 
 const convexSiteUrl = process.env.NEXT_PUBLIC_CONVEX_URL?.replace(
   /.cloud$/,
-  ".site"
+  ".site",
 );
 
 export function AIChatButton() {
@@ -25,6 +24,7 @@ export function AIChatButton() {
         <Bot />
         <span>Ask AI</span>
       </Button>
+
       <AIChatBox open={chatOpen} onClose={() => setChatOpen(false)} />
     </>
   );
@@ -52,7 +52,6 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
   const token = useAuthToken();
 
   const [input, setInput] = useState("");
-
   const [isExpanded, setIsExpanded] = useState(false);
 
   const { messages, sendMessage, setMessages, status } = useChat({
@@ -62,8 +61,8 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
         Authorization: `Bearer ${token}`,
       },
     }),
+
     messages: initialMessages,
-    maxSteps: 3,
   });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -78,25 +77,35 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
     }
   }, [open, messages]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
-      onSubmit(e);
+      e.preventDefault();
+
+      if (!isProcessing && input.trim()) {
+        onSubmit(e);
+      }
     }
   };
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+
     if (input.trim() && !isProcessing) {
       sendMessage({
-        text: input,
+        text: input.trim(),
       });
+
       setInput("");
     }
   }
 
-  if (!open) return null;
+  if (!open) {
+    return null;
+  }
 
-  const lastMessageIsUser = messages[messages.length - 1].role === "user";
+  const lastMessage = messages[messages.length - 1];
+
+  const lastMessageIsUser = lastMessage?.role === "user";
 
   return (
     <div
@@ -104,14 +113,17 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
         "animate-in slide-in-from-bottom-10 bg-card fixed right-4 bottom-4 z-50 flex flex-col rounded-lg border shadow-lg duration-300 2xl:right-16",
         isExpanded
           ? "h-[650px] max-h-[90vh] w-[550px]"
-          : "h-[500px] max-h-[80vh] w-80 sm:w-96"
+          : "h-[500px] max-h-[80vh] w-80 sm:w-96",
       )}
     >
+      {/* Header */}
       <div className="bg-primary text-primary-foreground flex items-center justify-between rounded-t-lg border-b p-3">
         <div className="flex items-center gap-2">
           <Bot size={18} />
+
           <h3 className="font-medium">Notes Assistant</h3>
         </div>
+
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
@@ -122,6 +134,8 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
           >
             {isExpanded ? <Minimize /> : <Expand />}
           </Button>
+
+          {/* Clear */}
           <Button
             variant="ghost"
             size="icon"
@@ -132,6 +146,8 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
           >
             <Trash />
           </Button>
+
+          {/* Close */}
           <Button
             variant="ghost"
             size="icon"
@@ -143,13 +159,16 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
         </div>
       </div>
 
+      {/* Messages */}
       <div className="flex-1 space-y-4 overflow-y-auto p-3">
-        {/* TODO: Render messages here */}
         {messages.map((message) => (
           <ChatMessage key={message.id} message={message} />
         ))}
+
         {status === "submitted" && lastMessageIsUser && <Loader />}
+
         {status === "error" && <ErrorMessage />}
+
         <div ref={messagesEndRef} />
       </div>
 
@@ -163,6 +182,7 @@ function AIChatBox({ open, onClose }: AIChatBoxProps) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
         />
+
         <Button
           type="submit"
           size="icon"
@@ -180,13 +200,11 @@ interface ChatMessageProps {
 }
 
 function ChatMessage({ message }: ChatMessageProps) {
-  const currentStep = message.parts[message.parts.length - 1];
-
   return (
     <div
       className={cn(
         "mb-2 flex max-w-[80%] flex-col prose dark:prose-invert",
-        message.role === "user" ? "ml-auto items-end" : "mr-auto items-start"
+        message.role === "user" ? "ml-auto items-end" : "mr-auto items-start",
       )}
     >
       <div
@@ -194,7 +212,7 @@ function ChatMessage({ message }: ChatMessageProps) {
           "prose dark:prose-invert rounded-lg px-3 py-2 text-sm",
           message.role === "user"
             ? "bg-primary text-primary-foreground"
-            : "bg-muted first:prose-p:mt-0"
+            : "bg-muted first:prose-p:mt-0",
         )}
       >
         {message.role === "assistant" && (
@@ -203,12 +221,44 @@ function ChatMessage({ message }: ChatMessageProps) {
             AI Assistant
           </div>
         )}
-        {currentStep?.type === "text" && (
-          <Markdown>{currentStep.text}</Markdown>
-        )}
-        {currentStep.type === "tool-invocation" && (
-          <div className="italic animate-pulse">Searching notes...</div>
-        )}
+
+        {message.parts.map((part, index) => {
+          if (part.type === "text") {
+            return <Markdown key={index}>{part.text}</Markdown>;
+          }
+
+          if (part.type.startsWith("tool-")) {
+            if ("state" in part && part.state === "input-streaming") {
+              return (
+                <div key={index} className="animate-pulse italic">
+                  Preparing note search...
+                </div>
+              );
+            }
+
+            if ("state" in part && part.state === "input-available") {
+              return (
+                <div key={index} className="animate-pulse italic">
+                  Searching notes...
+                </div>
+              );
+            }
+
+            if ("state" in part && part.state === "output-available") {
+              return null;
+            }
+
+            if ("state" in part && part.state === "output-error") {
+              return (
+                <div key={index} className="text-red-500">
+                  Failed to search notes.
+                </div>
+              );
+            }
+
+            return null;
+          }
+        })}
       </div>
     </div>
   );
@@ -218,7 +268,9 @@ function Loader() {
   return (
     <div className="ml-2 flex items-center gap-1 py-2">
       <div className="bg-primary size-1.5 animate-pulse rounded-full" />
+
       <div className="bg-primary size-1.5 animate-pulse rounded-full delay-150" />
+
       <div className="bg-primary size-1.5 animate-pulse rounded-full delay-300" />
     </div>
   );
